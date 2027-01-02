@@ -3,6 +3,9 @@
 # 用法：sh check.sh [游戏包名]
 #   adb 下：adb shell sh /data/local/tmp/check.sh com.tencent.tmgp.sgame
 #   Shizuku/终端：su -c "sh /sdcard/check.sh com.tencent.tmgp.sgame"
+#
+# 注意：本脚本管的是「点开游戏时那段启动动画」，
+# 与游戏空间 App 里自定义的开场视频无关（那个关掉也不会让游戏启动变快）。
 
 PKG="$1"
 
@@ -14,7 +17,7 @@ for P in debug.game.video.support debug.game.video.boot debug.game.video.speed; 
 done
 
 echo
-echo "== 2. 服务层：安全服务版本（决定性判据）=="
+echo "== 2. 版本层：安全服务版本（决定性判据）=="
 VER=$(dumpsys package com.miui.securitycenter 2>/dev/null | grep -m1 versionName | sed 's/.*versionName=//')
 [ -z "$VER" ] && VER=$(dumpsys package com.miui.securitycenter 2>/dev/null | grep -m1 versionName | sed 's/.*=//')
 echo "  com.miui.securitycenter = ${VER:-(读取失败，请手动核对)}"
@@ -31,7 +34,7 @@ else
 fi
 
 echo
-echo "== 3. 观感层：冷启动计时（可选，需传游戏包名）=="
+echo "== 3. 观感层：冷启动计时（仅供参考，不能定论）=="
 if [ -z "$PKG" ]; then
     echo "  未传包名，跳过。示例： sh check.sh com.tencent.tmgp.sgame"
 else
@@ -39,6 +42,6 @@ else
     am force-stop "$PKG"
     sleep 2
     am start -W "$PKG" 2>/dev/null | grep -E "TotalTime|WaitTime"
-    echo "  >> 建议：speed 设 true / false 各跑 3 次，比较 TotalTime 均值；"
-    echo "     若两者差异在几十毫秒内、肉眼看动画时长无变化，即未生效"
+    echo "  >> 这里只计到首个窗口帧，启动动画往往在首帧之后才播完，"
+    echo "     所以差异小不能证明无效；应以录屏数帧为准（speed 开/关各录一次同一游戏）"
 fi
