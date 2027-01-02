@@ -7,14 +7,15 @@ ui_print "*******************************"
 SUPPORT=$(getprop debug.game.video.support)
 if [ "$SUPPORT" = "false" ]; then
     ui_print "! 警告：debug.game.video.support=false"
-    ui_print "! 当前机型可能不支持该功能，模块将自动跳过生效"
+    ui_print "! 当前机型标记为不支持，模块将不做改动"
 else
-    ui_print "- 机型支持检测通过（debug.game.video.support=$SUPPORT）"
+    ui_print "- 机型支持检测通过（support=${SUPPORT:-未定义}）"
 fi
 
 set_perm "$MODPATH/service.sh" 0 0 0755
+set_perm "$MODPATH/action.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
 
-ui_print "- 重启后生效"
-ui_print "- 若启动动画无变化，请先彻底杀掉游戏进程再启动"
+ui_print "- 重启后生效，并在模块列表显示状态"
+ui_print "- 查看方式：点模块的「操作」按钮，或打开 WebUI"
 ui_print "- 卸载模块后属性恢复默认（false）"

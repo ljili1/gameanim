@@ -1,19 +1,9 @@
 # gameanim · 游戏启动动画三倍速
 
-Magisk / KernelSU / APatch 模块：开机自动设置 `debug.game.video.speed=true`，将 HyperOS 在启动游戏时播放的**启动动画**提速三倍。
+Magisk / KernelSU / APatch 模块：开机自动设置 `debug.game.video.speed=true`，让游戏启动动画三倍速播放。
 
-> ⚠️ **重要：该功能已于 2026 年 6 月起被系统移除。** 据小米社区反馈，应腾讯要求，全机型自「安全服务」`12.6.8-260612.0.1` 版本起不再支持游戏启动时的动画加速。在此之后的安全服务上，属性可以写入成功，但**不会产生任何效果**。判断方法见下文「生效判断」。
-
-## 容易混淆：这个属性管的是哪个动画
-
-系统里有两个都叫「游戏启动动画」的东西，别搞混：
-
-| 名称 | 是什么 | 由谁播放 | 是否受本模块影响 |
-| --- | --- | --- | --- |
-| 游戏启动动画 | 点开一个游戏时，系统/游戏在启动阶段播放的那段开场动画 | 游戏启动流程（系统侧与游戏侧） | ✅ `debug.game.video.speed` 就是给它提速的 |
-| 游戏空间的启动动画 | 游戏空间 App 内自定义的开场视频 | 游戏空间自己，只在从游戏空间启动时才播 | ❌ 完全无关 |
-
-所以在游戏空间里关掉或自定义那段视频，**不会**让游戏的启动动画变快。
+> 实测机型：REDMI K100 Pro Max / HyperOS 4.0.5.0.XGNCNXM
+> 权限要求：Shizuku 终端（shell）或 Root
 
 ## 原理
 
@@ -23,89 +13,59 @@ Magisk / KernelSU / APatch 模块：开机自动设置 `debug.game.video.speed=t
 debug.game.video.speed: false → true
 ```
 
-该系统属性只作用于游戏启动时的那段动画，不改动桌面、手势、多任务的转场参数。倍率写死在系统代码里，无可调档位。
+该系统属性只作用于游戏启动过渡动画，不改动桌面、手势、多任务的转场参数。倍率写死在系统代码里，无可调档位。
 
-`debug.*` 属性不持久，重启即失效，因此用本模块在每次开机后（late_start service 阶段）重设一次。
+`debug.*` 属性不持久，重启即失效，因此用本模块在每次开机后重设一次。
 
-## 生效判断（三层，缺一不可）
+## 怎么确认已生效（v1.1.0 新增）
 
-### 1. 属性层：属性是否写进去了
+模块现在有三处提示，任选一处看：
 
-```bash
-getprop debug.game.video.support   # true/false，属性不存在则为空
-setprop debug.game.video.speed true
-getprop debug.game.video.speed     # 应为 true
+**1. 管理器模块列表**——每次开机重设后自动改写模块描述，一眼可见：
+
+```
+✅ 已生效 ｜ speed=true ｜ 开机 2027-01-02 08:31:02 自动重设
 ```
 
-属性层通过只说明「值写进了 property service」，**不代表功能有效**。
+失败时变成 `❌ 未生效：设置失败`，机型标记不支持时是 `⚠️ 未生效：机型不支持（support=false）`。
 
-### 2. 版本层：这套系统还保不保留该功能（决定性）
+**2. 点「操作」按钮**——在 Magisk / KernelSU / APatch 管理器里点该模块的「操作」，弹出 `action.sh` 的输出：
 
-加速逻辑随安全服务（`com.miui.securitycenter`）下发，所以用它的版本判断功能是否还在：
+```
+===== 游戏启动动画三倍速 =====
 
-```bash
-dumpsys package com.miui.securitycenter | grep versionName
+debug.game.video.support = true
+debug.game.video.boot    = false
+debug.game.video.speed   = true
+
+✅ 已生效：speed=true
+
+----- 最近的开机记录 -----
+2027-01-02 08:31:02	已生效	speed=true	support=true
 ```
 
-- 版本号形如 `12.6.8-260612.0.1`，横线后的 6 位是日期（YYMMDD）
-- **日期 ≥ 260612（2026-06-12）→ 功能已被移除，属性怎么设都不会生效，直接放弃这条路**
-- 日期 < 260612 → 功能可能还在，继续做第 3 步实测
+**3. WebUI 页面**——KernelSU / APatch 管理器点模块进入 WebUI，看到状态卡片和开机记录（只读，不会改属性）。Magisk 没有内置 WebUI，用上面两种方式。
 
-### 3. 观感层：实测有没有变快
-
-**以录屏数帧为准**，人眼和命令行计时都会被加载耗时噪声干扰：
-
-```bash
-# 先开录屏，再冷启动游戏，事后逐帧看动画持续了多久
-am force-stop com.tencent.tmgp.sgame        # 换成你的游戏包名
-```
-
-`speed=true` 与 `speed=false` 各录一遍同一游戏，对比从点击图标到动画结束的帧数。
-
-注意：`am start -W` 只计到首个窗口帧，而启动动画往往在首帧之后才播完，所以它只能当粗参考，不能拿来下结论。
-
-### 一键检测
-
-```bash
-sh check.sh com.tencent.tmgp.sgame
-```
-
-`check.sh` 会依次输出属性值、安全服务版本及其判定结论；第三步的计时结果仅供参考。
-
-## 功能被移除后，还剩什么手段
-
-没有官方开关能“只针对游戏启动动画”调速。剩下的都是近似替代，各有代价：
-
-| 手段 | 效果 | 代价 |
-| --- | --- | --- |
-| 调小 `window_animation_scale` | 窗口打开/切换的缩放动效变短，启动游戏时的过渡观感变快 | 全局生效，所有应用开/关窗口都受影响，需要改回 1 恢复 |
-| 游戏自身的跳过开屏设置 | 部分游戏提供“跳过启动动画/关闭开场视频” | 游戏侧控制，与系统无关，多数大厂游戏不提供 |
-| 游戏空间关启动动画 | 只去掉游戏空间自己那段开场视频 | 对游戏自身启动动画无效 |
-
-`animator_duration_scale` 和 `transition_animation_scale` 不要动，会连着手势和多任务动画一起变快，观感很怪。
+判定只依据属性本身：`speed` 回读为 `true` 且 `support` 不为 `false`，即为已生效。
 
 ## 安装
 
 1. 下载 Release 中的 `gameanim-vX.X.X.zip`（或自行打包，见下文）
-2. 在 Magisk / KernelSU / APatch 管理器中刷入该 zip
-3. 重启手机
+2. 在 Magisk / KernelSU / APatch 管理器中刷入
+3. 重启手机，然后按上一节任一方式确认状态
 
-安装脚本会检测 `debug.game.video.support`，若为 `false` 会提示机型可能不支持。
-
-## 手动命令（adb / Shizuku 终端，临时生效）
+## 手动命令（Shizuku 终端 / Root）
 
 ```bash
 # 查看状态
 getprop debug.game.video.speed
 
-# 开启三倍速（重启后失效，且受安全服务版本限制）
+# 开启三倍速（重启后失效）
 setprop debug.game.video.speed true
 
 # 关闭
 setprop debug.game.video.speed false
 ```
-
-用 adb 时前面加 `adb shell`。在 user 版本上，shell 身份可能没有写 `debug.` 属性的权限，需 Root 或 Shizuku（adb 权限）。
 
 ## 同组属性
 
@@ -114,6 +74,10 @@ setprop debug.game.video.speed false
 | `debug.game.video.support` | 机型是否支持该模块 | true |
 | `debug.game.video.boot` | 启动侧开关 | false |
 | `debug.game.video.speed` | 倍速开关 | false |
+
+## 验证
+
+开一次、关一次，各启动同一游戏，对比启动动画时长。
 
 ## 注意
 
@@ -130,17 +94,16 @@ cd gameanim
 zip -r gameanim.zip . -x "*.git*"
 ```
 
-将 `gameanim.zip` 刷入管理器即可。
-
 ## 文件说明
 
 | 文件 | 作用 |
 | --- | --- |
-| `module.prop` | 模块元信息 |
-| `service.sh` | 开机后重设属性（核心逻辑） |
-| `customize.sh` | 安装时检测机型支持、赋权 |
+| `module.prop` | 模块元信息（description 会被开机状态覆盖） |
+| `service.sh` | 开机重设属性、写开机记录、更新模块描述 |
+| `action.sh` | 点「操作」按钮时输出的状态详情 |
+| `webroot/index.html` | KernelSU / APatch 的 WebUI 状态页（只读） |
+| `customize.sh` | 安装时检测 support、赋权 |
 | `uninstall.sh` | 卸载时恢复默认值 |
-| `check.sh` | 检测本机是否能生效（属性 + 版本 + 计时） |
 | `META-INF/...` | Magisk 官方标准安装脚本（v20.4+） |
 
 ## 免责声明

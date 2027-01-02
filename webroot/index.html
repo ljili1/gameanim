@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>游戏启动动画三倍速</title>
+<style>
+  :root{
+    --bg:#0f1115; --card:#181b22; --line:#262b35;
+    --txt:#e8eaed; --sub:#9aa3b0; --ok:#34c759; --bad:#ff453a; --warn:#ffd60a;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:20px 16px 32px;
+    background:var(--bg); color:var(--txt);
+    font:15px/1.6 -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  }
+  h1{font-size:17px; margin:0 0 16px; font-weight:600; letter-spacing:.2px}
+  .card{
+    background:var(--card); border:1px solid var(--line);
+    border-radius:14px; padding:16px; margin-bottom:12px;
+  }
+  .status{display:flex; align-items:center; gap:10px; font-size:16px; font-weight:600}
+  .dot{width:10px; height:10px; border-radius:50%; background:var(--sub); flex:none}
+  .ok .dot{background:var(--ok)} .ok .txt{color:var(--ok)}
+  .bad .dot{background:var(--bad)} .bad .txt{color:var(--bad)}
+  .warn .dot{background:var(--warn)} .warn .txt{color:var(--warn)}
+  .rows{margin-top:12px; border-top:1px solid var(--line)}
+  .row{display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); font-size:13.5px}
+  .row:last-child{border-bottom:0}
+  .k{color:var(--sub)} .v{font-family:ui-monospace, Menlo, monospace; word-break:break-all; text-align:right}
+  .hint{color:var(--sub); font-size:12.5px; margin:10px 0 0}
+  button{
+    width:100%; padding:12px; border-radius:11px; cursor:pointer;
+    border:1px solid var(--line); background:#232833; color:var(--txt);
+    font-size:14.5px; font-weight:500;
+  }
+  button:active{background:#2b3140}
+  pre{
+    margin:0; padding:12px; background:#12151b; border:1px solid var(--line);
+    border-radius:10px; font:12px/1.7 ui-monospace, Menlo, monospace;
+    color:#c8ccd4; white-space:pre-wrap; word-break:break-all;
+  }
+</style>
+</head>
+<body>
+
+<h1>游戏启动动画三倍速</h1>
+
+<div class="card">
+  <div id="status" class="status"><span class="dot"></span><span class="txt">读取中…</span></div>
+  <div class="rows">
+    <div class="row"><span class="k">debug.game.video.support</span><span class="v" id="support">-</span></div>
+    <div class="row"><span class="k">debug.game.video.boot</span><span class="v" id="boot">-</span></div>
+    <div class="row"><span class="k">debug.game.video.speed</span><span class="v" id="speed">-</span></div>
+  </div>
+  <p class="hint" id="verdict"></p>
+</div>
+
+<div class="card">
+  <button id="refresh">刷新状态</button>
+  <p class="hint">页面只读，不会改动任何属性。</p>
+</div>
+
+<div class="card">
+  <div class="k" style="margin-bottom:8px">最近的开机记录</div>
+  <pre id="log">读取中…</pre>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  function hasKsu() {
+    return typeof window.ksu !== 'undefined' && typeof window.ksu.exec === 'function';
+  }
+
+  // KernelSU / APatch WebUI 的 exec：ksu.exec(cmd, options, cb(errno, stdout, stderr))
+  function exec(cmd) {
+    return new Promise(function (resolve, reject) {
+      if (!hasKsu()) { reject(new Error('当前环境不支持 WebUI 执行命令')); return; }
+      try {
+        window.ksu.exec(cmd, '{}', function (errno, stdout, stderr) {
+          resolve((stdout || '') + (stderr || ''));
+        });
+      } catch (e) { reject(e); }
+    });
+  }
+
+  function setStatus(cls, text) {
+    var box = $('status');
+    box.className = 'status ' + cls;
+    box.querySelector('.txt').textContent = text;
+  }
+
+  function getprop(p) {
+    return exec('getprop ' + p).then(function (s) { return (s || '').trim(); });
+  }
+
+  function refresh() {
+    if (!hasKsu()) {
+      setStatus('warn', '请从 KernelSU / APatch 的 WebUI 打开');
+      $('verdict').textContent = 'Magisk 管理器没有内置 WebUI，请改用模块的「操作」按钮查看状态。';
+      $('log').textContent = '—';
+      return;
+    }
+    Promise.all([
+      getprop('debug.game.video.support'),
+      getprop('debug.game.video.boot'),
+      getprop('debug.game.video.speed')
+    ]).then(function (v) {
+      var support = v[0], boot = v[1], speed = v[2];
+      $('support').textContent = support || '(不存在)';
+      $('boot').textContent = boot || '(不存在)';
+      $('speed').textContent = speed || '(不存在)';
+
+      if (support === 'false') {
+        setStatus('warn', '未生效：机型不支持');
+        $('verdict').textContent = 'debug.game.video.support=false，本机被标记为不支持该功能。';
+      } else if (speed === 'true') {
+        setStatus('ok', '已生效');
+        $('verdict').textContent = 'speed=true，游戏启动动画按三倍速播放。若观感没变化，先彻底结束游戏进程再启动。';
+      } else {
+        setStatus('bad', '未生效');
+        $('verdict').textContent = 'speed=' + (speed || '(空)') + '，可能是还没刷入模块或本次开机重设失败。';
+      }
+    }).catch(function (e) {
+      setStatus('bad', '读取失败');
+      $('verdict').textContent = String(e && e.message ? e.message : e);
+    });
+
+    exec('tail -n 5 /data/adb/gameanim/status.log 2>/dev/null').then(function (s) {
+      $('log').textContent = (s || '').trim() || '还没有开机记录，重启一次后生成。';
+    });
+  }
+
+  $('refresh').addEventListener('click', refresh);
+  refresh();
+})();
+</script>
+</body>
+</html>
